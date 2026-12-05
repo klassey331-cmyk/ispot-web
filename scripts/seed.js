@@ -25,14 +25,14 @@ const photos = {
   "Smart home": "photo-1558089687-f282ffcbc126"
 };
 const models = {
-  Phones: ["iPhone 17", "iPhone 17 Pro", "Galaxy A17 5G", "Galaxy M06 5G", "Infinix Note 60 Pro", "Infinix GT 50 Pro"],
-  Laptops: ["MacBook Air 13-inch", "MacBook Pro 14-inch", "MacBook Air 15-inch", "Galaxy Book", "Infinix INBook X", "Mac mini"],
-  Tablets: ["iPad Air", "iPad mini", "iPad Pro 11-inch", "Galaxy Tab S", "Galaxy Tab A", "iPad 11-inch"],
-  Audio: ["AirPods Pro", "AirPods 4", "Galaxy Buds", "WiWU TWS Earbuds", "REDMAGIC Gaming Earbuds", "WiWU ANC Headphones"],
-  Wearables: ["Apple Watch Series", "Apple Watch SE", "Galaxy Watch", "Galaxy Fit", "WiWU Smart Watch", "Apple Watch Ultra"],
-  Gaming: ["REDMAGIC Gaming Phone", "REDMAGIC Cyber Gamepad", "REDMAGIC Shadow Blade", "Galaxy Gaming Bundle", "Infinix GT Gaming Kit", "WiWU Mobile Controller"],
-  Accessories: ["WiWU USB-C Hub", "REDMAGIC 150W GaN Charger", "WiWU Wireless Charger", "Apple USB-C Power Adapter", "WiWU Protective Case", "REDMAGIC Cooling Fan"],
-  "Smart home": ["Samsung Smart Monitor", "Samsung SmartThings Hub", "WiWU Desk Lamp", "WiWU Desktop Fan", "Samsung Smart Display", "WiWU Air Purifier"]
+  Phones: ["iPhone 17", "iPhone 17 Pro", "Galaxy A17 5G", "Galaxy M06 5G", "Infinix Note 60 Pro", "Infinix GT 50 Pro", "Galaxy S-series phone", "iPhone Air", "Infinix Hot series phone", "REDMAGIC gaming phone"],
+  Laptops: ["MacBook Air 13-inch", "MacBook Pro 14-inch", "MacBook Air 15-inch", "Galaxy Book", "Infinix INBook X", "Mac mini", "MacBook Pro 16-inch", "Galaxy Book Pro", "Infinix INBook Air", "Apple Mac Studio"],
+  Tablets: ["iPad Air", "iPad mini", "iPad Pro 11-inch", "Galaxy Tab S", "Galaxy Tab A", "iPad 11-inch", "iPad Pro 13-inch", "Galaxy Tab FE", "Infinix XPad", "WiWU tablet case bundle"],
+  Audio: ["AirPods Pro", "AirPods 4", "Galaxy Buds", "WiWU TWS Earbuds", "REDMAGIC Gaming Earbuds", "WiWU ANC Headphones", "Beats Studio Buds", "Galaxy Buds FE", "WiWU Open-Ear Audio", "Apple EarPods USB-C"],
+  Wearables: ["Apple Watch Series", "Apple Watch SE", "Galaxy Watch", "Galaxy Fit", "WiWU Smart Watch", "Apple Watch Ultra", "Galaxy Watch Classic", "Apple Watch Sport Band", "WiWU Fitness Band", "Samsung Galaxy Ring"],
+  Gaming: ["REDMAGIC Gaming Phone", "REDMAGIC Cyber Gamepad", "REDMAGIC Shadow Blade", "Galaxy Gaming Bundle", "Infinix GT Gaming Kit", "WiWU Mobile Controller", "REDMAGIC Gaming Tablet", "WiWU Wireless Gamepad", "Samsung Gaming Monitor", "Infinix Gaming Headset"],
+  Accessories: ["WiWU USB-C Hub", "REDMAGIC 150W GaN Charger", "WiWU Wireless Charger", "Apple USB-C Power Adapter", "WiWU Protective Case", "REDMAGIC Cooling Fan", "Apple MagSafe Charger", "WiWU Laptop Stand", "Samsung USB-C Cable", "Infinix Power Bank"],
+  "Smart home": ["Samsung Smart Monitor", "Samsung SmartThings Hub", "WiWU Desk Lamp", "WiWU Desktop Fan", "Samsung Smart Display", "WiWU Air Purifier", "Samsung Smart TV", "WiWU Smart Plug", "Samsung Smart Speaker", "WiWU Home Camera"]
 };
 const prices = {
   Phones: 14500, Laptops: 56500, Tablets: 17500, Audio: 2100,
@@ -98,9 +98,23 @@ addSheet("Products", products, productColumns);
 addSheet("Categories", categories);
 addSheet("Brands", brands.map((name) => ({ name })));
 addSheet("Banners", bannerRows);
+addSheet("FAQ", [
+  { question: "Can I place an order?", answer: "No. Checkout is a demo and does not create an order or process payment.", label: "Demo FAQ" },
+  { question: "Are the prices and availability real?", answer: "No. Prices, stock and product details are sample placeholders.", label: "Demo FAQ" },
+  { question: "Can I track a real order here?", answer: "No. Order tracking is not connected in this demo.", label: "Demo FAQ" }
+]);
+addSheet("Reviews", products.slice(0, 12).map((product, index) => ({
+  productId: product.id,
+  author: `Sample customer ${index + 1}`,
+  rating: product.rating,
+  title: "Sample review",
+  body: "This review is placeholder content created for the storefront demo.",
+  label: "Sample review"
+})));
 addSheet("Settings", [
   { key: "currency", value: "BTN" },
-  { key: "catalogMode", value: "Demo data — all prices, inventory and reviews are placeholders." }
+  { key: "catalogMode", value: "Demo data — all prices, inventory and reviews are placeholders." },
+  { key: "reviewNotice", value: "Reviews in this workbook are sample review placeholders." }
 ]);
 
 const output = path.join(__dirname, "..", "data", "ispot.xlsx");

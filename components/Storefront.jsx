@@ -16,6 +16,9 @@ import {
   Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Smartphone,
   Speaker, Star, Tablet, UserRound, Watch, X
 } from "lucide-react";
+import ProximityZoomImage from "./ProximityZoomImage";
+import ChatWidget from "./ChatWidget";
+import ScrollStory from "./ScrollStory";
 
 const categoriesFallback = [
   { name: "Phones", description: "Find your next favorite", imageLabel: "Smartphone" },
@@ -33,18 +36,18 @@ const iconFor = (category) => {
   return icons[category] || ShoppingBag;
 };
 const formatPrice = (value) => `BTN ${Number(value || 0).toLocaleString("en-US")}`;
-function ProductImage({ product, priority = false }) {
+function ProductImage({ product, priority = false, onActivate }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="product-image">
       {!failed ? (
-        <Image
+        <ProximityZoomImage
           src={product.image || photoFallback}
           alt={`${product.name} — demo product image`}
-          fill
           sizes="(max-width: 575px) 80vw, (max-width: 991px) 40vw, 25vw"
           priority={priority}
           onError={() => setFailed(true)}
+          onActivate={onActivate}
         />
       ) : (
         <div className="image-fallback" role="img" aria-label={`${product.name} image placeholder`}>
@@ -65,14 +68,15 @@ function ProductCard({ product, onAdd, onQuickView, onWishlist, onCompare, wishe
         </button>
         {product.badges && <span className="product-badge">{product.badges}</span>}
         <button className="quick-view-link" onClick={() => onQuickView(product)}>Quick view</button>
-        <ProductImage product={product} />
+        <ProductImage product={product} onActivate={() => onQuickView(product)} />
       </div>
       <div className="product-card-content">
         <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
           <span className="product-category">{product.category}</span>
           <span className="rating"><Star size={13} fill="currentColor" /> {Number(product.rating || 0).toFixed(1)}</span>
         </div>
-        <h3 className="product-name">{product.name}</h3>
+        <h3 className="product-name"><Link href={`/product/${product.slug}`} title={product.name}>{product.name}</Link></h3>
+        <span className={`availability-label${Number(product.stock) < 1 ? " is-unavailable" : ""}`}>{Number(product.stock) < 1 ? "Out of stock" : "Available"} · Demo</span>
         <div className="product-price">{formatPrice(product.price)} <span className="demo-price">Demo</span></div>
         <div className="product-actions">
           <Button size="sm" onClick={() => onAdd(product)} disabled={Number(product.stock) < 1} aria-label={`Add ${product.name} to cart`}>
@@ -104,12 +108,10 @@ function ProductRow({ title, eyebrow, products, cardPropsFor }) {
   );
 }
 
-export default function Storefront() {
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState(categoriesFallback);
-  const [banners, setBanners] = useState([]);
-  const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(true);
+export default function Storefront({ initialProducts, initialCategories, initialBanners }) {
+  const products = initialProducts;
+  const categories = initialCategories.length ? initialCategories : categoriesFallback;
+  const banners = initialBanners;
   const { cart, setCart } = useCart();
   const { wishlist, setWishlist } = useWishlist();
   const { compare, setCompare } = useCompare();
@@ -122,7 +124,10 @@ export default function Storefront() {
   const [brand, setBrand] = useState("");
   const [availability, setAvailability] = useState("all");
   const [rating, setRating] = useState("all");
-  const [maxPrice, setMaxPrice] = useState(100000);
+  const [urlReady, setUrlReady] = useState(false);
+  const minCatalogPrice = Math.min(...products.map((item) => Number(item.price || 0)));
+  const maxCatalogPrice = Math.max(...products.map((item) => Number(item.price || 0)));
+  const [maxPrice, setMaxPrice] = useState(maxCatalogPrice);
   const [sort, setSort] = useState("featured");
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
@@ -138,27 +143,39 @@ export default function Storefront() {
   const [emailMessage, setEmailMessage] = useState("");
 
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      fetch("/api/products").then((response) => { if (!response.ok) throw new Error("Products could not be loaded."); return response.json(); }),
-      fetch("/api/categories").then((response) => { if (!response.ok) throw new Error("Categories could not be loaded."); return response.json(); }),
-      fetch("/api/banners").then((response) => { if (!response.ok) throw new Error("Promotions could not be loaded."); return response.json(); })
-    ]).then(([productData, categoryData, bannerData]) => {
-      if (!active) return;
-      setProducts(productData.products || []);
-      if (categoryData.categories?.length) setCategories(categoryData.categories);
-      setBanners(bannerData.banners || []);
-    }).catch((error) => {
-      console.error("Storefront data request failed:", error);
-      if (active) setLoadError("The demo catalog could not be loaded. Please run npm run seed and refresh.");
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 240);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedPrice = Number(params.get("max"));
+    setSearch(params.get("q") || "");
+    setCategory(params.get("category") || "");
+    setBrand(params.get("brand") || "");
+    setAvailability(["in", "out"].includes(params.get("availability")) ? params.get("availability") : "all");
+    setRating(["4", "4.5"].includes(params.get("rating")) ? params.get("rating") : "all");
+    setSort(["featured", "price-low", "price-high", "newest", "rated"].includes(params.get("sort")) ? params.get("sort") : "featured");
+    setMaxPrice(Number.isFinite(requestedPrice) && requestedPrice > 0
+      ? Math.min(maxCatalogPrice, Math.max(minCatalogPrice, requestedPrice))
+      : maxCatalogPrice);
+    setUrlReady(true);
+  }, [maxCatalogPrice, minCatalogPrice]);
+
+  useEffect(() => {
+    if (!urlReady) return;
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (category) params.set("category", category);
+    if (brand) params.set("brand", brand);
+    if (availability !== "all") params.set("availability", availability);
+    if (rating !== "all") params.set("rating", rating);
+    if (sort !== "featured") params.set("sort", sort);
+    if (maxPrice < maxCatalogPrice) params.set("max", String(maxPrice));
+    const query = params.toString();
+    const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [urlReady, search, category, brand, availability, rating, sort, maxPrice, maxCatalogPrice]);
 
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -187,9 +204,8 @@ export default function Storefront() {
     }, { threshold: 0.08 });
     pending.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, [loading, products.length, debouncedSearch, category, brand, maxPrice, availability, rating, sort]);
+  }, [products.length, debouncedSearch, category, brand, maxPrice, availability, rating, sort]);
 
-  const maxCatalogPrice = useMemo(() => Math.max(100000, ...products.map((item) => Number(item.price || 0))), [products]);
   const brands = useMemo(() => [...new Set(products.map((item) => item.brand).filter(Boolean))].sort(), [products]);
   const suggestions = useMemo(() => {
     if (!debouncedSearch) return [];
@@ -306,7 +322,7 @@ export default function Storefront() {
             <input aria-label="Search products" placeholder="Search products" value={search} onChange={(event) => { setSearch(event.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") { setSearchOpen(false); document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" }); } if (event.key === "Escape") setSearchOpen(false); }} />
             {search && <button aria-label="Clear search" onClick={() => setSearch("")}><X size={15} /></button>}
             {search && searchOpen && <div className="suggestions">
-              {suggestions.length ? suggestions.map((item) => <button key={item.id} onClick={() => { setSearch(item.name); setSearchOpen(false); openQuickView(item); }}><span>{item.name}</span><small>{item.category} · {item.brand}</small></button>) : <div className="suggestion-empty">{loading ? "Searching…" : "No matches yet"}</div>}
+              {suggestions.length ? suggestions.map((item) => <button key={item.id} onClick={() => { setSearch(item.name); setSearchOpen(false); openQuickView(item); }}><span>{item.name}</span><small>{item.category} · {item.brand}</small></button>) : <div className="suggestion-empty">No matches yet</div>}
               <button className="all-results" onClick={() => { setSearchOpen(false); document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" }); }}>See all results <ArrowRight size={15} /></button>
             </div>}
           </div>
@@ -328,7 +344,7 @@ export default function Storefront() {
         </Offcanvas.Body>
       </Offcanvas>
 
-      <main>
+      <main id="main-content">
         <section className="hero-section">
           <Container className="hero-inner">
             <div className="hero-copy reveal-on-view">
@@ -341,7 +357,7 @@ export default function Storefront() {
             <div className="hero-visual reveal-on-view">
               <div className="hero-orbit" aria-hidden="true" />
               <div className="hero-image-frame">
-                <Image src={banners[0]?.image || photoFallback} alt="Sample technology product photography" fill priority sizes="(max-width: 767px) 90vw, 55vw" />
+                <ProximityZoomImage src={products.find((item) => item.category === "Phones")?.image || photoFallback} alt="Sample phone product photography" priority sizes="(max-width: 767px) 90vw, 55vw" />
                 <span className="hero-image-credit">Demo photography</span>
               </div>
               <div className="hero-sticker"><span>Find</span><strong>your<br />next.</strong><ArrowDown size={16} /></div>
@@ -358,7 +374,7 @@ export default function Storefront() {
                 const Icon = iconFor(item.name);
                 const sample = products.find((product) => product.category === item.name);
                 return <Col xs={6} md={3} key={item.name}><button className="category-card" onClick={() => chooseCategory(item.name)}>
-                  <div className="category-art">{sample ? <Image src={sample.image} alt="" fill sizes="(max-width: 768px) 40vw, 22vw" /> : <Icon size={50} strokeWidth={1.2} />}<span className="category-arrow"><ArrowUpRight size={17} /></span></div>
+                  <div className="category-art">{sample ? <ProximityZoomImage src={sample.image} alt="" sizes="(max-width: 768px) 40vw, 22vw" /> : <Icon size={50} strokeWidth={1.2} />}<span className="category-arrow"><ArrowUpRight size={17} /></span></div>
                   <div className="category-meta"><strong>{item.name}</strong><span>{item.description}</span></div>
                 </button></Col>;
               })}
@@ -370,10 +386,12 @@ export default function Storefront() {
           <Container>
             <Row className="align-items-center g-5">
               <Col md={6}><div className="feature-band-copy"><div className="eyebrow">Find your fit</div><h2 className="section-title">A little help<br />goes a long way.</h2><p>Tell us what you’re looking for. We’ll find a demo pick that fits your category and budget.</p><Button variant="dark" onClick={() => setModal("quiz")}>Find your device <ArrowRight size={17} /></Button></div></Col>
-              <Col md={6}><div className="feature-band-art"><Image src={banners[1]?.image || photoFallback} alt="Sample laptop product photography" fill sizes="(max-width: 768px) 100vw, 50vw" /><span className="image-demo-label">Demo image</span></div></Col>
+              <Col md={6}><div className="feature-band-art"><ProximityZoomImage src={products.find((item) => item.category === "Laptops")?.image || photoFallback} alt="Sample laptop product photography" sizes="(max-width: 768px) 100vw, 50vw" /><span className="image-demo-label">Demo image</span></div></Col>
             </Row>
           </Container>
         </section>
+
+        <ScrollStory products={products} />
 
         <ProductRow title="Picked for you." eyebrow="A few good things" products={featured} cardPropsFor={cardPropsFor} />
         <section id="new" className="section-space new-arrivals">
@@ -403,32 +421,30 @@ export default function Storefront() {
         <section id="shop" className="section-space shop-section">
           <Container>
             <div className="shop-topline"><div><div className="eyebrow">Browse iSpot</div><h2 className="section-title mb-1">{debouncedSearch ? `Results for “${search.trim()}”` : category || "Shop all products"}</h2><p className="text-muted mb-0">{filteredProducts.length} demo products · Prices and stock are placeholders</p></div><span className="demo-data-tag"><span /> Demo data</span></div>
-            {loadError && <div role="alert" className="alert alert-warning mt-3">{loadError}</div>}
             <Row className="g-4 mt-2">
               <Col lg={3}>
                 <div className="filter-panel">
                   <div className="filter-title"><SlidersHorizontal size={17} /> Filters <button onClick={clearFilters}>Clear all</button></div>
                   <Form.Group className="filter-group"><Form.Label>Category</Form.Label><Form.Select value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item.name}>{item.name}</option>)}</Form.Select></Form.Group>
                   <Form.Group className="filter-group"><Form.Label>Brand</Form.Label><Form.Select value={brand} onChange={(event) => setBrand(event.target.value)}><option value="">All brands</option>{brands.map((name) => <option key={name}>{name}</option>)}</Form.Select></Form.Group>
-                  <Form.Group className="filter-group"><Form.Label>Maximum price <strong>{formatPrice(maxPrice)}</strong></Form.Label><Form.Range min={0} max={maxCatalogPrice} step={500} value={Math.min(maxPrice, maxCatalogPrice)} onChange={(event) => setMaxPrice(Number(event.target.value))} aria-label="Maximum price" /></Form.Group>
+                  <Form.Group className="filter-group"><Form.Label>Maximum price <strong>{formatPrice(maxPrice)}</strong></Form.Label><Form.Range min={minCatalogPrice} max={maxCatalogPrice} step={500} value={Math.max(minCatalogPrice, Math.min(maxPrice, maxCatalogPrice))} onChange={(event) => setMaxPrice(Number(event.target.value))} aria-label="Maximum price" /></Form.Group>
                   <Form.Group className="filter-group"><Form.Label>Availability</Form.Label><Form.Select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></Form.Select></Form.Group>
                   <Form.Group className="filter-group"><Form.Label>Rating</Form.Label><Form.Select value={rating} onChange={(event) => setRating(event.target.value)}><option value="all">Any rating</option><option value="4.5">4.5 and up</option><option value="4">4.0 and up</option></Form.Select></Form.Group>
                 </div>
               </Col>
               <Col lg={9}>
-                <div className="shop-toolbar"><span>{loading ? "Loading demo products…" : `${filteredProducts.length} results`}</span><Form.Select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Sort: Featured</option><option value="price-low">Price: Low to high</option><option value="price-high">Price: High to low</option><option value="newest">Newest</option><option value="rated">Top rated</option></Form.Select></div>
-                {loading ? <Row className="g-3">{[1, 2, 3, 4].map((item) => <Col xs={6} md={4} key={item}><div className="skeleton-card"><div className="skeleton-image" /><div className="skeleton-line" /><div className="skeleton-line short" /></div></Col>)}</Row>
-                  : filteredProducts.length ? <Row className="g-3 g-lg-4">{filteredProducts.map((product) => <Col xs={6} md={4} key={product.id}><ProductCard product={product} {...cardPropsFor(product)} /></Col>)}</Row>
-                    : <div className="empty-results"><Search size={28} /><h3>No products found</h3><p>Try a different search or explore one of these categories.</p><div>{categories.slice(0, 4).map((item) => <Button key={item.name} variant="outline-dark" size="sm" onClick={() => { setSearch(""); setCategory(item.name); }}>{item.name}</Button>)}</div><Button variant="link" onClick={clearFilters}>Clear all filters</Button></div>}
+                <div className="shop-toolbar"><span>{filteredProducts.length} results</span><Form.Select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Sort: Featured</option><option value="price-low">Price: Low to high</option><option value="price-high">Price: High to low</option><option value="newest">Newest</option><option value="rated">Top rated</option></Form.Select></div>
+                {filteredProducts.length ? <Row className="g-3 g-lg-4">{filteredProducts.map((product) => <Col xs={6} md={4} key={product.id}><ProductCard product={product} {...cardPropsFor(product)} /></Col>)}</Row>
+                  : <div className="empty-results"><Search size={28} /><h3>No products found</h3><p>Try a different search or explore one of these categories.</p><div>{categories.slice(0, 4).map((item) => <Button key={item.name} variant="outline-dark" size="sm" onClick={() => { setSearch(""); setCategory(item.name); }}>{item.name}</Button>)}</div><Button variant="link" onClick={clearFilters}>Clear all filters</Button></div>}
               </Col>
             </Row>
           </Container>
         </section>
 
-        {recentlyViewed.length > 0 && <section className="recent-section py-5"><Container><div className="d-flex align-items-center justify-content-between mb-3"><h2 className="h4 mb-0">Recently viewed</h2><div className="d-flex align-items-center gap-3"><button className="recent-clear" onClick={() => setRecent([])}>Clear</button><span className="eyebrow">Saved on this device</span></div></div><div className="recent-strip">{recentlyViewed.map((product) => <button className="recent-item" key={product.id} onClick={() => openQuickView(product)}><div className="recent-thumb"><Image src={product.image || photoFallback} alt="" fill sizes="90px" /></div><div className="recent-info"><span>{product.name}</span><small>{formatPrice(product.price)} · Demo</small></div></button>)}</div></Container></section>}
+        {recentlyViewed.length > 0 && <section className="recent-section py-5"><Container><div className="d-flex align-items-center justify-content-between mb-3"><h2 className="h4 mb-0">Recently viewed</h2><div className="d-flex align-items-center gap-3"><button className="recent-clear" onClick={() => setRecent([])}>Clear</button><span className="eyebrow">Saved on this device</span></div></div><div className="recent-strip">{recentlyViewed.map((product) => <button className="recent-item" key={product.id} onClick={() => openQuickView(product)}><div className="recent-thumb"><ProximityZoomImage src={product.image || photoFallback} alt="" sizes="90px" /></div><div className="recent-info"><span>{product.name}</span><small>{formatPrice(product.price)} · Demo</small></div></button>)}</div></Container></section>}
 
         <section id="brands" className="brand-strip section-space">
-          <Container><div className="text-center mb-4 reveal-on-view"><div className="eyebrow">Brands you'll find at iSpot</div><h2 className="section-title">Good company.</h2></div><div className="brand-list">{brands.map((name) => <span key={name}>{name}</span>)}</div></Container>
+          <Container><div className="text-center mb-4 reveal-on-view"><div className="eyebrow">Brands you'll find at iSpot</div><h2 className="section-title">Good company.</h2></div><div className="brand-list" aria-label="Brands in the demo catalog"><div className="brand-marquee-track"><div className="brand-marquee-group">{brands.map((name) => <span key={name}>{name}</span>)}</div><div className="brand-marquee-group" aria-hidden="true">{brands.map((name) => <span key={name}>{name}</span>)}</div></div></div></Container>
         </section>
 
         <section className="newsletter-section section-space"><Container><Row className="align-items-center g-4"><Col md={6}><div className="eyebrow">A note from iSpot</div><h2 className="section-title">The good stuff,<br />once in a while.</h2><p className="text-muted mb-0">New finds, thoughtful picks, and a little inspiration. This is a demo signup.</p></Col><Col md={6}><Form className="newsletter-form" onSubmit={submitNewsletter}><label className="visually-hidden" htmlFor="newsletter-email">Email address</label><Form.Control id="newsletter-email" type="email" placeholder="Your email address" value={email} onChange={(event) => setEmail(event.target.value)} required /><Button type="submit">Sign me up <ArrowRight size={16} /></Button>{emailMessage && <small className="newsletter-message" role="status">{emailMessage}</small>}</Form></Col></Row></Container></section>
@@ -439,13 +455,13 @@ export default function Storefront() {
       <Offcanvas show={cartOpen} onHide={() => setCartOpen(false)} placement="end">
         <Offcanvas.Header closeButton><Offcanvas.Title>Your bag <Badge bg="secondary">{cartCount}</Badge></Offcanvas.Title></Offcanvas.Header>
         <Offcanvas.Body>
-          {cart.length ? <><div className="drawer-items">{cart.map((item) => <div className="drawer-item" key={item.id}><div className="drawer-thumb"><Image src={item.image || photoFallback} alt="" fill sizes="88px" /></div><div className="drawer-item-info"><strong>{item.name}</strong><small>{formatPrice(item.price)} · Demo price</small><div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => updateQuantity(item.id, -1)}><Minus size={13} /></button><span>{item.quantity}</span><button aria-label={`Increase ${item.name} quantity`} onClick={() => updateQuantity(item.id, 1)}><Plus size={13} /></button><button className="remove-item" onClick={() => setCart((items) => items.filter((product) => product.id !== item.id))}>Remove</button></div></div></div>)}</div><div className="drawer-total"><div><span>Subtotal</span><strong>{formatPrice(cartSubtotal)}</strong></div><small>Demo total. No real payment or order is processed.</small><Button className="w-100 mt-3" onClick={() => { setCartOpen(false); setModal("checkout"); }}>Continue to checkout</Button></div></> : <div className="drawer-empty"><ShoppingBag size={36} /><h3>Your bag is taking a breather.</h3><p>When you find something you love, it’ll be right here.</p><Button variant="outline-dark" onClick={() => setCartOpen(false)}>Keep exploring</Button></div>}
+          {cart.length ? <><div className="drawer-items">{cart.map((item) => <div className="drawer-item" key={item.id}><div className="drawer-thumb"><ProximityZoomImage src={item.image || photoFallback} alt="" sizes="88px" /></div><div className="drawer-item-info"><strong>{item.name}</strong><small>{formatPrice(item.price)} · Demo price</small><div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => updateQuantity(item.id, -1)}><Minus size={13} /></button><span>{item.quantity}</span><button aria-label={`Increase ${item.name} quantity`} onClick={() => updateQuantity(item.id, 1)}><Plus size={13} /></button><button className="remove-item" onClick={() => setCart((items) => items.filter((product) => product.id !== item.id))}>Remove</button></div></div></div>)}</div><div className="drawer-total"><div><span>Subtotal</span><strong>{formatPrice(cartSubtotal)}</strong></div><small>Demo total. No real payment or order is processed.</small><Button className="w-100 mt-3" onClick={() => { setCartOpen(false); setModal("checkout"); }}>Continue to checkout</Button></div></> : <div className="drawer-empty"><ShoppingBag size={36} /><h3>Your bag is taking a breather.</h3><p>When you find something you love, it’ll be right here.</p><Button variant="outline-dark" onClick={() => setCartOpen(false)}>Keep exploring</Button></div>}
         </Offcanvas.Body>
       </Offcanvas>
 
       <Offcanvas show={wishlistOpen} onHide={() => setWishlistOpen(false)} placement="end">
         <Offcanvas.Header closeButton><Offcanvas.Title>Wishlist <Badge bg="secondary">{wishlist.length}</Badge></Offcanvas.Title></Offcanvas.Header>
-        <Offcanvas.Body>{wishlist.length ? <div className="drawer-items">{wishlist.map((id) => products.find((item) => item.id === id)).filter(Boolean).map((product) => <div className="drawer-item" key={product.id}><div className="drawer-thumb"><Image src={product.image || photoFallback} alt="" fill sizes="88px" /></div><div className="drawer-item-info"><strong>{product.name}</strong><small>{formatPrice(product.price)} · Demo price</small><div className="d-flex gap-2 mt-2"><Button size="sm" onClick={() => addToCart(product)} disabled={Number(product.stock) < 1}>Add to bag</Button><Button size="sm" variant="outline-dark" onClick={() => toggleWishlist(product)}>Remove</Button></div></div></div>)}</div> : <div className="drawer-empty"><Heart size={36} /><h3>Save the things you love.</h3><p>Your wishlist is stored on this device.</p></div>}</Offcanvas.Body>
+        <Offcanvas.Body>{wishlist.length ? <div className="drawer-items">{wishlist.map((id) => products.find((item) => item.id === id)).filter(Boolean).map((product) => <div className="drawer-item" key={product.id}><div className="drawer-thumb"><ProximityZoomImage src={product.image || photoFallback} alt="" sizes="88px" /></div><div className="drawer-item-info"><strong>{product.name}</strong><small>{formatPrice(product.price)} · Demo price</small><div className="d-flex gap-2 mt-2"><Button size="sm" onClick={() => addToCart(product)} disabled={Number(product.stock) < 1}>Add to bag</Button><Button size="sm" variant="outline-dark" onClick={() => toggleWishlist(product)}>Remove</Button></div></div></div>)}</div> : <div className="drawer-empty"><Heart size={36} /><h3>Save the things you love.</h3><p>Your wishlist is stored on this device.</p></div>}</Offcanvas.Body>
       </Offcanvas>
 
       <Modal show={Boolean(quickProduct)} onHide={() => setQuickProduct(null)} centered size="lg">
@@ -504,6 +520,7 @@ export default function Storefront() {
       </Modal>
 
       <ToastContainer position="bottom-center" className="p-3" style={{ zIndex: 1100 }}><Toast show={Boolean(toast)} onClose={() => setToast("")} delay={2600} autohide><Toast.Body className="d-flex align-items-center gap-2"><Check size={17} className="text-primary" />{toast}</Toast.Body></Toast></ToastContainer>
+      <ChatWidget />
     </>
   );
 }
