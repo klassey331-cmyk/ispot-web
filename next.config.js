@@ -11,7 +11,12 @@ const nextConfig = {
   },
   images: {
     remotePatterns: [
-      { protocol: "https", hostname: "images.unsplash.com" }
+      { protocol: "https", hostname: "images.unsplash.com" },
+      {
+        protocol: "https",
+        hostname: "i.pinimg.com",
+        pathname: "/736x/a8/af/49/**"
+      }
     ]
   }
 };

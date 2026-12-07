@@ -40,6 +40,9 @@ export interface BannerRow {
 
 type WorkbookRow = Record<string, unknown>;
 
+const PRODUCT_IMAGE_URL =
+  "https://i.pinimg.com/736x/a8/af/49/a8af496d1203c4d415c1ea676a8542b2.jpg";
+
 let workbookCache: XLSX.WorkBook | undefined;
 let workbookModifiedAt: number | undefined;
 
@@ -114,7 +117,7 @@ export function getSheetRows(sheetName: string): Product[] | CategoryRow[] | Ban
       stock: asNumber(row.stock, "stock count", id),
       rating: asNumber(row.rating, "rating", id),
       reviewCount: asNumber(row.reviewCount, "review count", id),
-      image: String(row.image ?? ""),
+      image: PRODUCT_IMAGE_URL,
       badges: String(row.badges ?? ""),
       description: String(row.description ?? ""),
       specs: normalizedSpecs,
